@@ -1,13 +1,18 @@
 """Persist and search the local Chroma vector database."""
 
 import hashlib
+import os
 from pathlib import Path
 
 from langchain_community.vectorstores import Chroma
 
 from src.embeddings import get_embeddings
 
-DB_DIR = Path(__file__).resolve().parents[1] / "chroma_db"
+DB_DIR = (
+    Path("/tmp") / "documind_chroma"
+    if os.getenv("VERCEL")
+    else Path(__file__).resolve().parents[1] / "chroma_db"
+)
 COLLECTION = "documind"
 
 

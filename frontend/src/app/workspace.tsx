@@ -8,6 +8,7 @@ type Message = { role: "user" | "assistant"; content: string; sources?: Source[]
 
 export default function Home() {
   const [key, setKey] = useState("");
+  const [savedKey, setSavedKey] = useState("");
   const [keySaved, setKeySaved] = useState(false);
   const [passages, setPassages] = useState(0);
   const [files, setFiles] = useState<FileList | null>(null);
@@ -23,13 +24,16 @@ export default function Home() {
       const response = await fetch(`${API}/api/status`);
       const data = await response.json();
       setPassages(data.indexed_passages ?? 0);
-      setKeySaved(Boolean(data.key_saved));
+      setKeySaved(Boolean(data.key_saved) || Boolean(sessionStorage.getItem("documind-gemini-key")));
     } catch {
       setNotice("Python API is offline. Start it with the command in README.md.");
     }
   }
 
   useEffect(() => {
+    const browserKey = sessionStorage.getItem("documind-gemini-key") ?? "";
+    setSavedKey(browserKey);
+    setKeySaved(Boolean(browserKey));
     async function startFreshWorkspace() {
       try {
         const response = await fetch(`${API}/api/documents/clear`, { method: "POST" });
@@ -50,13 +54,11 @@ export default function Home() {
     event.preventDefault();
     setBusy(true); setNotice("");
     try {
-      const response = await fetch(`${API}/api/key`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ api_key: key }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.detail || "Could not save key");
-      setKey(""); setKeySaved(true); setNotice("Gemini key saved privately in .env.");
+      sessionStorage.setItem("documind-gemini-key", key);
+      setSavedKey(key);
+      setKey("");
+      setKeySaved(true);
+      setNotice("Gemini key saved in this browser session.");
     } catch (error) { setNotice(error instanceof Error ? error.message : "Could not save key."); }
     finally { setBusy(false); }
   }
@@ -92,7 +94,7 @@ export default function Home() {
     try {
       const response = await fetch(`${API}/api/ask`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question: text, history }),
+        body: JSON.stringify({ question: text, history, api_key: savedKey }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail || "Could not answer that question");
@@ -118,7 +120,7 @@ export default function Home() {
         <form onSubmit={saveKey} className="key-card"><div className="section-label">GEMINI CONNECTION</div>
           <label htmlFor="gemini-key">API key</label><input id="gemini-key" type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={keySaved ? "Key saved" : "Paste Gemini API key"} autoComplete="new-password" />
           <button className="button button-secondary full" type="submit" disabled={!key.trim() || busy}>{keySaved ? "Replace saved key" : "Save key privately"}</button>
-          <p>Your key is saved to your local ignored <code>.env</code> file.</p>
+          <p>Your key is saved only in this browser session.</p>
         </form>
         <div className="local-note"><span aria-hidden="true">●</span> This workspace starts with an empty index.</div>
       </aside>

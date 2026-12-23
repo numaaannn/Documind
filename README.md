@@ -34,6 +34,10 @@ cd "C:\Users\Lenovo\OneDrive\Desktop\Documind\frontend"
 npm install
 ```
 
+For a deployed frontend, set `CORS_ORIGINS` on the backend to the frontend
+origin, for example `https://documind.example.com`. Separate multiple origins
+with commas.
+
 ## Run the App
 
 Open two PowerShell windows.
@@ -61,7 +65,9 @@ Open [http://localhost:3000](http://localhost:3000).
 3. Click **Index documents**.
 4. Ask a question about the PDFs.
 
-The API stores the key in a local `.env` file. Keep this file private and do not commit it.
+The frontend stores the key in browser session storage and sends it with each
+question request. For local development, you can instead set `GOOGLE_API_KEY`
+in a private `.env` file. Do not commit that file.
 
 ## Project Files
 
@@ -75,6 +81,9 @@ The API stores the key in a local `.env` file. Keep this file private and do not
 
 ## Notes
 
-- PDF text and search vectors stay on your computer.
+- In local mode, PDF text and search vectors stay on your computer.
 - Retrieved text is sent to Gemini when generating an answer.
 - Scanned PDFs require OCR and are not supported yet.
+- On Vercel, ChromaDB uses `/tmp` because serverless project files are
+  read-only. This makes the index ephemeral and may lose uploaded documents
+  between cold starts or instances.

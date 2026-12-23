@@ -1,9 +1,10 @@
 """HTTP API used by the Next.js DocuMind frontend."""
 
 import hashlib
+import os
 from pathlib import Path
 
-from dotenv import load_dotenv, set_key
+from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -18,9 +19,14 @@ ENV_FILE = ROOT / ".env"
 load_dotenv(ENV_FILE)
 
 app = FastAPI(title="DocuMind API")
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=CORS_ORIGINS,
     allow_methods=["GET", "POST"],
     allow_headers=["Content-Type"],
 )
@@ -29,6 +35,7 @@ app.add_middleware(
 class QuestionRequest(BaseModel):
     question: str
     history: list[dict[str, str]] = Field(default_factory=list)
+    api_key: str = ""
 
 
 class KeyRequest(BaseModel):
@@ -50,9 +57,7 @@ def save_key(payload: KeyRequest):
     key = payload.api_key.strip()
     if not key:
         raise HTTPException(400, "Enter a Gemini API key first.")
-    set_key(str(ENV_FILE), "GOOGLE_API_KEY", key, quote_mode="always")
-    load_dotenv(ENV_FILE, override=True)
-    return {"saved": True}
+    return {"saved": True, "server_persisted": False}
 
 
 @app.post("/api/documents")
@@ -84,7 +89,8 @@ def ask(payload: QuestionRequest):
         raise HTTPException(400, "Enter a question.")
     try:
         import os
-        answer, docs = answer_question(question, os.getenv("GOOGLE_API_KEY", ""), payload.history)
+        api_key = payload.api_key.strip() or os.getenv("GOOGLE_API_KEY", "")
+        answer, docs = answer_question(question, api_key, payload.history)
         sources = []
         seen = set()
         for doc in docs:
