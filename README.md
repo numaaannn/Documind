@@ -1,13 +1,13 @@
 # DocuMind
 
-A simple PDF question-answering app built with Next.js, FastAPI, ChromaDB, and Gemini.
+A simple PDF question-answering app built with Next.js, FastAPI, and Gemini.
 
 Created by Numaan Opai.
 
 ## What It Does
 
 - Upload one or more PDF files
-- Search their text using a local ChromaDB index
+- Search their text using a local vector index
 - Ask questions about the documents
 - Get answers with source filenames and page numbers
 
@@ -91,7 +91,7 @@ in a private `.env` file. Do not commit that file.
 - `src/document_loader.py` - PDF text extraction
 - `src/text_splitter.py` - Text splitting
 - `src/embeddings.py` - Local text vectors
-- `src/vector_store.py` - ChromaDB storage and search
+- `src/vector_store.py` - JSON-backed vector storage and search
 - `src/rag_pipeline.py` - Gemini answer generation
 
 ## Notes
@@ -99,6 +99,6 @@ in a private `.env` file. Do not commit that file.
 - In local mode, PDF text and search vectors stay on your computer.
 - Retrieved text is sent to Gemini when generating an answer.
 - Scanned PDFs require OCR and are not supported yet.
-- On Vercel, ChromaDB uses `/tmp` because serverless project files are
+- On Vercel, the vector index uses `/tmp` because serverless project files are
   read-only. This makes the index ephemeral and may lose uploaded documents
   between cold starts or instances.

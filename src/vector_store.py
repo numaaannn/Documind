@@ -1,55 +1,94 @@
-"""Persist and search the local Chroma vector database."""
+"""Persist and search the local document vector database."""
 
 import hashlib
+import json
 import os
+import threading
 from pathlib import Path
 
-from langchain_community.vectorstores import Chroma
+from langchain_core.documents import Document
 
 from src.embeddings import get_embeddings
 
-DB_DIR = (
-    Path("/tmp") / "documind_chroma"
+DB_FILE = (
+    Path("/tmp") / "documind_vectors.json"
     if os.getenv("VERCEL")
-    else Path(__file__).resolve().parents[1] / "chroma_db"
+    else Path(__file__).resolve().parents[1] / "data" / "documents" / "documind_vectors.json"
 )
-COLLECTION = "documind"
+LOCK = threading.Lock()
 
 
-def get_store():
-    return Chroma(
-        collection_name=COLLECTION,
-        persist_directory=str(DB_DIR),
-        embedding_function=get_embeddings(),
-    )
+def _load_store() -> dict[str, dict]:
+    try:
+        with DB_FILE.open("r", encoding="utf-8") as handle:
+            data = json.load(handle)
+    except FileNotFoundError:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError("The document vector store is not a valid object.")
+    return data
+
+
+def _save_store(entries: dict[str, dict]) -> None:
+    DB_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temporary = DB_FILE.with_suffix(".tmp")
+    with temporary.open("w", encoding="utf-8") as handle:
+        json.dump(entries, handle, ensure_ascii=False)
+    temporary.replace(DB_FILE)
 
 
 def add_documents(documents, source_id: str) -> int:
     """Upsert chunks using deterministic IDs so re-uploading replaces old chunks."""
-    store = get_store()
-    ids = []
-    for index, doc in enumerate(documents):
-        key = f"{source_id}:{doc.metadata.get('page', 0)}:{doc.metadata.get('start_index', index)}"
-        ids.append(hashlib.sha256(key.encode("utf-8")).hexdigest())
-    store.add_documents(documents, ids=ids)
+    embeddings = get_embeddings().embed_documents(
+        [document.page_content for document in documents]
+    )
+    with LOCK:
+        entries = _load_store()
+        for index, (document, embedding) in enumerate(zip(documents, embeddings)):
+            key = (
+                f"{source_id}:{document.metadata.get('page', 0)}:"
+                f"{document.metadata.get('start_index', index)}"
+            )
+            entry_id = hashlib.sha256(key.encode("utf-8")).hexdigest()
+            entries[entry_id] = {
+                "page_content": document.page_content,
+                "metadata": document.metadata,
+                "embedding": embedding,
+            }
+        _save_store(entries)
     return len(documents)
 
 
 def search(question: str, k: int = 5):
-    """Return documents with normalized relevance scores from L2 distances."""
-    matches = get_store().similarity_search_with_score(question, k=k)
-    return [
-        (document, 1.0 / (1.0 + distance))
-        for document, distance in matches
-    ]
+    """Return documents with cosine similarity scores."""
+    query = get_embeddings().embed_query(question)
+    with LOCK:
+        entries = _load_store()
+    matches = []
+    query_norm = sum(value * value for value in query) ** 0.5
+    for entry in entries.values():
+        embedding = entry["embedding"]
+        dot = sum(left * right for left, right in zip(query, embedding))
+        embedding_norm = sum(value * value for value in embedding) ** 0.5
+        score = dot / (query_norm * embedding_norm) if query_norm and embedding_norm else 0.0
+        matches.append((
+            Document(
+                page_content=entry["page_content"],
+                metadata=entry["metadata"],
+            ),
+            score,
+        ))
+    matches.sort(key=lambda match: match[1], reverse=True)
+    return matches[:k]
 
 
 def document_count() -> int:
-    return get_store()._collection.count()
+    with LOCK:
+        return len(_load_store())
 
 
 def clear_documents() -> int:
-    """Remove every previously indexed passage from the local collection."""
-    store = get_store()
-    store.delete_collection()
-    return get_store()._collection.count()
+    """Remove every previously indexed passage."""
+    with LOCK:
+        _save_store({})
+    return 0
