@@ -58,6 +58,21 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+## Deploy Frontend and Backend Together
+
+The root [`vercel.json`](./vercel.json) defines one Vercel project with two
+services:
+
+- `frontend/` serves the Next.js UI.
+- `api.py` serves the FastAPI backend.
+- `/api/*` routes to the backend.
+- Every other path routes to the frontend.
+
+Create one Vercel project from the repository root and deploy it. Do not set
+`NEXT_PUBLIC_API_URL` for the combined deployment; the frontend uses the same
+origin. Set `GOOGLE_API_KEY` in the project if you want a shared server key.
+The `CORS_ORIGINS` setting is unnecessary for same-origin requests.
+
 ## Use DocuMind
 
 1. Enter your Gemini API key and save it.
